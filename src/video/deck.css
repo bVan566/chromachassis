@@ -1,0 +1,577 @@
+/*
+ * Media deck: a modular machine. PLACEHOLDER visuals only (flat panels); structure + motion are the deliverable.
+ *
+ *   [ left module ][ core ][ right module ]      grid 1fr | auto | 1fr — the core never leaves the centre.
+ *     transport      seek     volume / utilities
+ *                    time
+ *
+ * Compact: modules fold against the core into one small chassis (seams closed, reveal-only controls at 0 width).
+ * Expanded: modules grow outward from the core, seams open, the core lifts and grows.
+ *
+ * Staging: every module has data-deck-stage. Each state sets --deck-s1..s4 (delays), so the same transitions
+ * run 1→2→3→4 when expanding and 4→3→2→1 when collapsing. Interruptions reverse from the current position.
+ *   1 core activation (accent powers on / off)   2 left module   3 right module   4 core grows / lifts
+ *
+ * Creative layer = tokens in the first block. Hardware art (brushed metal, lights, instruments) hangs off
+ * .deck-module, .deck-core, .deck-instruments and the state attributes; no behaviour lives here.
+ */
+/* Registered so the sampled accent can transition smoothly (chroma.ts sets it inline on .deck). */
+@property --deck-video-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f2a33a;
+}
+
+@layer components {
+  .media-skin .deck {
+    /* Motion */
+    --deck-step: 150ms; /* gap between stages */
+    --deck-move: 280ms; /* each stage's travel time */
+    --deck-easing: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+    /* Geometry */
+    --deck-gap: calc(var(--media-spacing) * 3);
+    --deck-target: calc(var(--media-spacing) * 8); /* control size: 32px, 44px on touch */
+    --deck-seam: calc(var(--media-spacing) * 2); /* opening between modules when expanded */
+    --deck-lift: calc(var(--media-spacing) * 1.5);
+    --deck-core-seek: clamp(2.5rem, 22cqw, 8rem);
+    --deck-console-seek: clamp(8rem, 34cqw, 26rem);
+    /* Deployed footprints (wide layout). The chassis bays (monitor.css) are cut from these same numbers, so
+       every module lands in its own recess: keys x target + 2px key gaps (deck-finish) + module padding. */
+    --bay-l: calc(3 * var(--deck-target) + 2 * 2px + 2 * var(--media-spacing)); /* rewind, play, forward */
+    --bay-r: calc(5 * var(--deck-target) + 4 * 2px + 2 * var(--media-spacing)); /* mute, CC, settings, PiP, full */
+    --core-closed: clamp(16rem, 34cqw, 18rem);
+    /* Open core: as wide as fits with both side modules deployed around it (core stays centred). */
+    --core-open: min(30rem, 100cqw - 2 * (var(--ch-side, 0px) + var(--ch-tray-pad, 0px)) - 2 * (var(--bay-r) + var(--deck-seam)) - 16px);
+
+    /* Instrument cluster (upper module) */
+    --cluster-height: var(--deck-target);
+    --cluster-seam: 3px;
+    --scope-compact: clamp(7rem, 20cqw, 11rem);
+    --scope-expanded: clamp(16rem, 38cqw, 23rem); /* room for spectrum readout + 5-band EQ */
+    --cluster-eq-height: clamp(4rem, 9cqw, 5rem); /* modest extra height only while the EQ is out */
+    --vu-width: clamp(3.5rem, 9cqw, 5rem);
+    --cluster-pad: 0px; /* housing padding (set by the finish layer) */
+    --eq-col: clamp(3.5rem, 8cqw, 4.5rem); /* matching side columns: FLAT | faders | key */
+    --eq-band: clamp(1.125rem, 3.4cqw, 1.75rem);
+    --instrument-surface: #16181b; /* graphite */
+    --deck-chroma-fade: 900ms;
+
+    /* Surfaces: opaque enough that white icons stay >= 4.5:1 over pure white footage (measured in tests). */
+    --deck-surface: rgb(12 12 12 / 0.8);
+    --deck-foreground: white;
+    --deck-focus-inner: black;
+    --deck-focus-outer: white;
+
+    /* Reactive colour: chroma.ts overrides --deck-video-accent inline (already contrast-clamped);
+       removing it fades back to the fallback. */
+    --deck-fallback-accent: #f2a33a;
+    --deck-video-accent: var(--deck-fallback-accent);
+    --deck-accent: var(--deck-video-accent);
+    --deck-accent-strength: 100%;
+    --deck-accent-soft: color-mix(in oklab, var(--deck-accent) var(--deck-accent-strength), transparent);
+
+    /* Resting (compact + user idle) visibility. 0 = hide like the packaged skins; raise for "ambient". */
+    --deck-resting-opacity: 0;
+
+    position: absolute;
+    isolation: isolate;
+    inset-inline: var(--deck-gap);
+    bottom: var(--deck-gap);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    pointer-events: none; /* empty grid space must not block taps on the video */
+    color: var(--deck-foreground);
+    transition:
+      opacity var(--media-duration-controls, 200ms) ease,
+      --deck-video-accent var(--deck-chroma-fade) linear;
+  }
+
+  /* ---- Stage timeline ---------------------------------------------------------------------------- */
+  .media-skin .deck[data-deck='expanded'] {
+    --deck-s1: 0ms;
+    --deck-s2: var(--deck-step);
+    --deck-s3: calc(var(--deck-step) * 2);
+    --deck-s4: calc(var(--deck-step) * 3);
+  }
+  .media-skin .deck[data-deck='compact'] {
+    --deck-s4: 0ms;
+    --deck-s3: var(--deck-step);
+    --deck-s2: calc(var(--deck-step) * 2);
+    --deck-s1: calc(var(--deck-step) * 3);
+    --deck-accent-strength: 35%;
+  }
+  .media-skin .deck [data-deck-stage='2'] { --deck-delay: var(--deck-s2); }
+  .media-skin .deck [data-deck-stage='3'] { --deck-delay: var(--deck-s3); }
+  .media-skin .deck [data-deck-stage='4'] { --deck-delay: var(--deck-s4); }
+
+  /* ---- Modules ------------------------------------------------------------------------------------- */
+  .media-skin .deck-module {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: calc(var(--media-spacing) * 1);
+    background: var(--deck-surface);
+    transition:
+      margin var(--deck-move) var(--deck-easing) var(--deck-delay),
+      padding var(--deck-move) var(--deck-easing) var(--deck-delay),
+      translate var(--deck-move) var(--deck-easing) var(--deck-delay);
+  }
+
+  .media-skin .deck-left { grid-area: 2 / 1; justify-self: end; }
+  .media-skin .deck-right { grid-area: 2 / 3; justify-self: start; }
+  .media-skin .deck[data-deck='expanded'] .deck-left { margin-inline-end: var(--deck-seam); }
+  .media-skin .deck[data-deck='expanded'] .deck-right { margin-inline-start: var(--deck-seam); }
+
+  .media-skin .deck-core {
+    grid-area: 2 / 2;
+    flex-direction: column;
+    align-items: stretch;
+    border-top: 2px solid var(--deck-accent-soft);
+    transition:
+      padding var(--deck-move) var(--deck-easing) var(--deck-delay),
+      translate var(--deck-move) var(--deck-easing) var(--deck-delay),
+      border-color var(--deck-move) ease var(--deck-s1); /* stage 1: core powers on */
+  }
+  .media-skin .deck[data-deck='expanded'] .deck-core {
+    translate: 0 calc(-1 * var(--deck-lift));
+    padding: calc(var(--media-spacing) * 2);
+  }
+  .media-skin .deck-core-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--media-spacing) * 2);
+  }
+
+  .media-skin .deck-seekbar {
+    width: var(--deck-core-seek);
+    transition: width var(--deck-move) var(--deck-easing) var(--deck-delay);
+  }
+  .media-skin .deck[data-deck='expanded'] .deck-seekbar { width: var(--deck-console-seek); }
+  /* Wide layout: the core has fixed closed / open widths (the seek bar takes what the keys and time leave),
+     so its deployed footprint is known to the chassis. Same stage 4 + timing as the seek growth it replaces. */
+  @container media-root (width >= 34rem) {
+    .media-skin .deck .deck-core { /* outranks deck-finish's .deck-module transition list */
+      width: var(--core-closed);
+      transition:
+        border-radius var(--deck-move) var(--deck-easing) var(--deck-delay),
+        width var(--deck-move) var(--deck-easing) var(--deck-delay),
+        padding var(--deck-move) var(--deck-easing) var(--deck-delay),
+        translate var(--deck-move) var(--deck-easing) var(--deck-delay),
+        border-color var(--deck-move) ease var(--deck-s1);
+    }
+    .media-skin .deck[data-deck='expanded'] .deck-core { width: var(--core-open); }
+    /* A deployed module always fills its bay, even when the platform drops a key (no PiP, no captions track):
+       the keys stay packed against the core and the spare face is blank panel. */
+    .media-skin .deck[data-deck='expanded'] .deck-left { min-width: var(--bay-l); justify-content: flex-end; }
+    .media-skin .deck[data-deck='expanded'] .deck-right { min-width: var(--bay-r); }
+    .media-skin .deck .deck-seekbar { flex: 1 1 0; width: auto; min-width: 0; }
+  }
+  /* Mid widths: the two secondary utilities fold away so both side modules fit in their bays;
+     captions stay reachable via Settings > Captions and the "c" hotkey, PiP via the "i" hotkey. */
+  @container media-root (width < 42rem) {
+    .media-skin .deck { --bay-r: var(--bay-l); }
+    .media-skin .deck .deck-optional { display: none; }
+  }
+  .media-skin .deck-seekbar .media-time-slider { width: 100%; min-width: 0; }
+  .media-skin .deck-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* ---- Controls ------------------------------------------------------------------------------------ */
+  .media-skin .deck .media-button {
+    width: var(--deck-target);
+    height: var(--deck-target);
+  }
+
+  /* Reveal-only controls fold to zero width in their module's stage; visibility keeps them out of the
+     tab order and accessibility tree while folded, and visible until their fold finishes. */
+  .media-skin .deck [data-deck-only='expanded'] {
+    overflow: hidden;
+    transition:
+      width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      opacity var(--deck-move) ease var(--deck-delay),
+      visibility var(--deck-move) linear var(--deck-delay);
+  }
+  .media-skin .deck[data-deck='compact'] [data-deck-only='expanded'] {
+    width: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+
+
+  /* ---- Instrument cluster (upper module) ------------------------------------------------------------
+   * Rises with the core in main stage 4. Its own toggle runs a second staged unfold, same pattern:
+   *   expand: 1 toggle → 2 VU L → 3 VU R → 4 scope widens      collapse: 4 → 3 → 2 → 1
+   * Grows mainly in width; the EQ adds a modest, capped height (--cluster-eq-height) in stage 4. */
+  .media-skin .deck-instruments[data-cluster='expanded'] {
+    --cluster-s1: 0ms;
+    --cluster-s2: var(--deck-step);
+    --cluster-s3: calc(var(--deck-step) * 2);
+    --cluster-s4: calc(var(--deck-step) * 3);
+  }
+  .media-skin .deck-instruments[data-cluster='compact'] {
+    --cluster-s4: 0ms;
+    --cluster-s3: var(--deck-step);
+    --cluster-s2: calc(var(--deck-step) * 2);
+    --cluster-s1: calc(var(--deck-step) * 3);
+  }
+  .media-skin .deck-instruments [data-cluster-stage='2'] { --deck-delay: var(--cluster-s2); }
+  .media-skin .deck-instruments [data-cluster-stage='3'] { --deck-delay: var(--cluster-s3); }
+  .media-skin .deck-instruments [data-cluster-stage='4'] { --deck-delay: var(--cluster-s4); }
+
+  .media-skin .deck-instruments {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: center;
+    display: flex;
+    align-items: stretch;
+    height: var(--cluster-height);
+    overflow: visible; /* keep focus rings; opacity + visibility hide it while folded */
+    pointer-events: auto;
+    translate: 0 calc(-1 * var(--deck-lift)); /* rides on top of the lifted core */
+    transition:
+      height var(--deck-move) var(--deck-easing) var(--cluster-s4), /* EQ height: cluster stage 4 */
+      opacity var(--deck-move) ease var(--deck-delay),
+      translate var(--deck-move) var(--deck-easing) var(--deck-delay),
+      visibility var(--deck-move) linear var(--deck-delay);
+  }
+  .media-skin .deck-instruments[data-cluster='expanded'] { height: var(--cluster-eq-height); }
+  .media-skin .deck[data-deck='compact'] .deck-instruments[data-deck-only] {
+    width: auto;
+    height: 0;
+    translate: 0 var(--cluster-height); /* sinks back into the core */
+  }
+
+  .media-skin .deck-vu,
+  .media-skin .deck-scope {
+    position: relative;
+    background: var(--instrument-surface);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 -1px 0 rgb(0 0 0 / 0.6);
+  }
+
+  /* Scope: segmented spectrum bars, accent-lit. */
+  .media-skin .deck-scope {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--media-spacing) * 1);
+    padding-inline-start: calc(var(--media-spacing) * 2);
+    width: var(--scope-compact);
+    transition:
+      width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      padding var(--deck-move) var(--deck-easing) var(--deck-delay);
+  }
+  /* Open: the whole cluster spans exactly the core below it (--core-width from instruments.ts), so the
+     VU faces end flush with the core's edges; the centre panel takes what the two faces leave. */
+  .media-skin .deck-instruments[data-cluster='expanded'] .deck-scope {
+    width: calc(var(--core-width, 28rem) - 2 * (var(--vu-width) + var(--cluster-seam)) - 2 * var(--cluster-pad));
+    padding-inline: 0;
+    gap: 0;
+  }
+  .media-skin .deck-scope-bars {
+    flex: 1 1 4rem;
+    min-width: 0; /* compact readout: shrinks first when space is tight */
+    align-self: stretch;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    padding-block: 5px;
+    mask: repeating-linear-gradient(to top, #000 0 2px, transparent 2px 3px); /* LED segments */
+  }
+  .media-skin .deck-scope-bars span {
+    flex: 1;
+    height: 100%;
+    transform: scaleY(0.06);
+    transform-origin: bottom;
+    background: var(--deck-accent);
+  }
+  .media-skin .deck-instruments:not([data-signal='live']) .deck-scope-bars { opacity: 0.35; }
+  /* Honest inactive state: decorative label only (the toggle carries the accessible name). */
+  .media-skin .deck-scope-status {
+    position: absolute;
+    inset-inline-start: calc(var(--media-spacing) * 2);
+    font: 600 9px/1 ui-monospace, monospace;
+    letter-spacing: 0.08em;
+    opacity: 0.75;
+    pointer-events: none;
+  }
+  /* shortcut: hard-coded English decorative label; move to i18n with the other strings. */
+  .media-skin .deck-instruments[data-signal='unavailable'] .deck-scope-status::before { content: 'NO SIGNAL DATA'; }
+
+  /* Hand-off: the compact readout is a teaser. When the cluster is fully open it folds away in the same
+     stage the EQ unfolds (cluster stage 4), so the centre reads as one instrument; collapse brings it back. */
+  .media-skin .deck-scope-bars,
+  .media-skin .deck-scope-status {
+    max-width: 20rem;
+    transition:
+      max-width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      opacity var(--deck-move) ease var(--deck-delay),
+      visibility var(--deck-move) linear var(--deck-delay);
+  }
+  .media-skin .deck-instruments[data-cluster='expanded'] :is(.deck-scope-bars, .deck-scope-status) {
+    max-width: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .media-skin .deck-instruments[data-cluster='expanded'] .deck-eq { flex: 1; max-width: 40rem; gap: 0; }
+  /* Collapse key centred in a right column as wide as the FLAT column on the left: symmetric panel. */
+  .media-skin .deck .media-button.deck-cluster-toggle {
+    transition:
+      background-color 80ms, translate 60ms, box-shadow 60ms,
+      margin var(--deck-move) var(--deck-easing) var(--deck-delay);
+  }
+  .media-skin .deck-instruments[data-cluster='expanded'] .media-button.deck-cluster-toggle {
+    margin-inline: calc((var(--eq-col) - var(--deck-target)) / 2);
+  }
+
+
+  /* ---- Graphic EQ (inside the scope; unfolds with cluster stage 4) ---- */
+  .media-skin .deck-eq {
+    display: flex;
+    align-items: stretch;
+    gap: calc(var(--media-spacing) * 2);
+    align-self: stretch;
+    max-width: 16rem;
+    padding-block: 5px;
+    overflow: hidden;
+    transition:
+      max-width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      opacity var(--deck-move) ease var(--deck-delay),
+      visibility var(--deck-move) linear var(--deck-delay);
+  }
+  .media-skin .deck-instruments[data-cluster='compact'] .deck-eq {
+    max-width: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .media-skin .deck-eq-bands { display: flex; flex: 1; justify-content: space-evenly; min-width: 0; }
+  .media-skin .deck-eq-band {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    justify-items: center;
+    width: var(--eq-band);
+    font: 600 9px/1 ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .media-skin .deck-eq-value { color: var(--deck-accent); }
+  .media-skin .deck-eq-label { opacity: 0.75; }
+  .media-skin .deck-eq-slider {
+    writing-mode: vertical-lr;
+    direction: rtl; /* +12 dB at the top */
+    width: 1rem;
+    height: 100%;
+    min-height: 1.5rem;
+    margin: 2px 0;
+    accent-color: var(--deck-accent);
+    cursor: ns-resize;
+  }
+  .media-skin .deck-eq-slider:disabled { cursor: not-allowed; opacity: 0.4; }
+  .media-skin .deck-eq-side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    width: var(--eq-col);
+    text-align: center;
+  }
+  .media-skin .deck .deck-eq-flat {
+    width: auto;
+    height: auto;
+    min-height: 24px;
+    padding-inline: 6px;
+    font: 700 9px/1 ui-monospace, monospace;
+    letter-spacing: 0.1em;
+    border: 1px solid color-mix(in oklab, currentColor 45%, transparent);
+  }
+  .media-skin .deck-eq-status {
+    font: 600 8px/1.2 ui-monospace, monospace;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+  .media-skin .deck-instruments[data-signal='live'] .deck-eq-status { color: var(--deck-accent); opacity: 1; }
+  @media (pointer: coarse) {
+    .media-skin .deck { --eq-band: clamp(1.5rem, 4.4cqw, 2.25rem); }
+    .media-skin .deck-eq-slider { width: 1.5rem; }
+    .media-skin .deck .deck-eq-flat { min-height: 44px; }
+  }
+
+  /* VU meters: compact analogue faces that unfold outward from the scope. */
+  .media-skin .deck-vu {
+    width: var(--vu-width);
+    overflow: hidden;
+    transition:
+      width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      margin var(--deck-move) var(--deck-easing) var(--deck-delay),
+      opacity var(--deck-move) ease var(--deck-delay),
+      visibility var(--deck-move) linear var(--deck-delay);
+  }
+  .media-skin .deck-vu-left { margin-inline-end: var(--cluster-seam); }
+  .media-skin .deck-vu-right { margin-inline-start: var(--cluster-seam); }
+  .media-skin .deck-instruments[data-cluster='compact'] .deck-vu {
+    width: 0;
+    margin-inline: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  /* Scale arc with red zone, centred on the needle pivot. */
+  .media-skin .deck-vu::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    height: 170%;
+    aspect-ratio: 1;
+    translate: -50% 50%;
+    border-radius: 50%;
+    background: conic-gradient(from -48deg, rgb(255 255 255 / 0.55) 0 70deg, #ff5a3c 70deg 96deg, transparent 96deg);
+    mask: radial-gradient(circle closest-side, transparent 86%, #000 87% 92%, transparent 93%);
+  }
+  /* Illumination: accent glow fades up as the face deploys. */
+  .media-skin .deck-vu::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 130%, color-mix(in oklab, var(--deck-accent) 30%, transparent), transparent 70%);
+    opacity: 0;
+    transition: opacity var(--deck-move) ease var(--deck-delay);
+  }
+  .media-skin .deck-instruments[data-cluster='expanded'][data-signal='live'] .deck-vu::after { opacity: 1; }
+  .media-skin .deck-vu-needle {
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    width: 1.5px;
+    height: 78%;
+    translate: -50% 0;
+    transform: rotate(-48deg);
+    transform-origin: 50% 100%;
+    background: color-mix(in oklab, white 80%, var(--deck-accent));
+    z-index: 1;
+  }
+  .media-skin .deck-vu-label {
+    position: absolute;
+    inset-inline-start: 5px;
+    top: 3px;
+    font: 600 9px/1 ui-monospace, monospace;
+    opacity: 0.7;
+  }
+
+  /* Cluster key: arrows pointing out (show meters) / in (hide meters). Not bars: those read as "pause". */
+  .media-skin .deck-cluster-toggle-icon {
+    position: relative;
+    width: 14px;
+    height: 8px;
+  }
+  .media-skin .deck-cluster-toggle-icon::before,
+  .media-skin .deck-cluster-toggle-icon::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    border-block: 4px solid transparent;
+    transition: rotate var(--deck-move) var(--deck-easing) var(--cluster-s1);
+  }
+  .media-skin .deck-cluster-toggle-icon::before { left: 0; border-right: 5px solid currentColor; }
+  .media-skin .deck-cluster-toggle-icon::after { right: 0; border-left: 5px solid currentColor; }
+  .media-skin .deck-instruments[data-cluster='expanded'] .deck-cluster-toggle-icon::before,
+  .media-skin .deck-instruments[data-cluster='expanded'] .deck-cluster-toggle-icon::after { rotate: 180deg; }
+
+  /* The deck keys are state toggles, not popover triggers: no Scaffold "open" highlight while expanded. */
+  .media-skin .deck :is(.deck-toggle, .deck-cluster-toggle)[aria-expanded='true']:not(:hover):not(:focus-visible) {
+    background-color: transparent;
+    color: var(--deck-foreground);
+  }
+
+  /* Expand / collapse key: placeholder chevron (up = unfold, down = fold); flips in stage 1. */
+  .media-skin .deck-toggle { box-shadow: inset 0 -3px 0 var(--deck-accent-soft); }
+  .media-skin .deck-toggle-icon {
+    width: 10px;
+    height: 10px;
+    border-top: 2px solid currentColor;
+    border-left: 2px solid currentColor;
+    transform: translateY(2px) rotate(45deg);
+    transition: transform var(--deck-move) var(--deck-easing) var(--deck-s1);
+  }
+  .media-skin .deck[data-deck='expanded'] .deck-toggle-icon { transform: translateY(-2px) rotate(225deg); }
+
+  /* Windowed, the deck is built into the monitor's lower housing (monitor.css): it sits in the chassis tray,
+     clear of the picture, and stays visible like any hardware panel. */
+  .media-skin:not(:fullscreen) .deck {
+    inset-inline: calc(var(--ch-side) + var(--ch-tray-pad));
+    bottom: var(--ch-tray-pad);
+    /* The open core rises exactly to the top of the screen sill bar, so the instrument module stands on the
+       housing line (open core = key + 4 spacing + 1px power seam, deck-finish). */
+    --deck-lift: max(0px, var(--ch-tray-pad) + var(--ch-lip) + var(--ch-deck-h) - var(--deck-target) - 4 * var(--media-spacing) - 1px);
+  }
+  /* Fullscreen there is no chassis: the deck floats over the picture again, and the compact deck fades with
+     native idle, unless a control inside has keyboard focus. */
+  .media-skin:fullscreen .video-controls-content:not([data-visible]) .deck[data-deck='compact']:not(:has(:focus-visible)):not([data-keyboard-focus]) {
+    opacity: var(--deck-resting-opacity);
+  }
+  .media-skin:fullscreen .video-controls-content:not([data-visible]) .deck[data-deck='compact']:not(:has(:focus-visible)):not([data-keyboard-focus]) .deck-module {
+    pointer-events: none;
+  }
+
+  /* Two-tone focus ring: readable over any frame. */
+  .media-skin .deck :focus-visible {
+    outline: 2px solid var(--deck-focus-outer) !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--deck-focus-inner);
+  }
+
+  /* ---- Responsive ---------------------------------------------------------------------------------- */
+  @media (pointer: coarse) {
+    .media-skin .deck { --deck-target: 44px; }
+  }
+
+  /* Narrow players: the expanded console stacks — side modules on top, core (seek/time) full-width below.
+     shortcut: the stacked layout switches instantly (stage delays still apply to growth); a dedicated
+     narrow choreography belongs to the motion-design pass. */
+  @container media-root (width < 34rem) {
+    .media-skin .deck { --deck-core-seek: clamp(2.5rem, 16cqw, 8rem); }
+    /* Not enough height on small players: the video wins, the instruments stay folded away. */
+    .media-skin .deck-instruments { display: none; }
+    /* Centre the compact chassis as a unit: exact core-centring would push the wider right module out. */
+    .media-skin .deck[data-deck='compact'] { grid-template-columns: auto auto auto; justify-content: center; }
+    .media-skin .deck[data-deck='expanded'] .deck-seekbar { flex: 1; width: auto; min-width: 0; }
+    .media-skin .deck[data-deck='expanded'] {
+      --deck-lift: 0px;
+      grid-template-columns: 1fr 1fr;
+      row-gap: var(--deck-seam);
+    }
+    .media-skin .deck[data-deck='expanded'] .deck-left { grid-area: 1 / 1; margin-inline-end: calc(var(--deck-seam) / 2); }
+    .media-skin .deck[data-deck='expanded'] .deck-right { grid-area: 1 / 2; margin-inline-start: calc(var(--deck-seam) / 2); }
+    .media-skin .deck[data-deck='expanded'] .deck-core { grid-area: 2 / 1 / 3 / 3; justify-self: stretch; }
+  }
+
+  /* Very small players (e.g. 320px phones): reclaim chrome so touch targets still fit on one row. */
+  @container media-root (width < 24rem) {
+    .media-skin .deck {
+      --deck-gap: calc(var(--media-spacing) * 1);
+    }
+    .media-skin .deck-module { padding: 0; }
+    .media-skin .deck-core-row { gap: calc(var(--media-spacing) * 1); }
+    .media-skin .deck[data-deck='expanded'] .deck-core { padding: calc(var(--media-spacing) * 1); }
+  }
+
+  /* ---- Preferences --------------------------------------------------------------------------------- */
+  @media (prefers-reduced-motion: reduce) {
+    .media-skin .deck {
+      --deck-step: 0ms;
+      --deck-move: 0ms;
+      --deck-chroma-fade: 0ms;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .media-skin .deck { --deck-surface: black; --instrument-surface: black; }
+  }
+
+  @media (forced-colors: active) {
+    .media-skin .deck-module {
+      background: Canvas;
+      border: 1px solid CanvasText;
+    }
+  }
+}

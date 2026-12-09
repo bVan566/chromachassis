@@ -1,0 +1,17 @@
+{
+  "name": "chromachassis-example-basic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@videojs/html": "10.3.0",
+    "chromachassis": "file:../../chromachassis-1.0.0-rc.1.tgz"
+  },
+  "devDependencies": {
+    "vite": "^8.3.4"
+  }
+}

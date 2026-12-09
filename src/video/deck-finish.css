@@ -1,0 +1,447 @@
+/*
+ * Media deck — FINISH (material + detailing). Loaded after deck.css.
+ *
+ * "A premium 1980s hi-fi component from a cyberpunk future."
+ * Graphite / gunmetal chassis, brushed faces, bevelled keys, recessed windows, warm analog instruments.
+ * The video-reactive accent only *lights* the machine: lamps, seek fill, spectrum, seam glow. Never the casing.
+ *
+ * This file adds no behaviour and no layout structure: it restyles what deck.css lays out and stages.
+ * Contrast: every surface is opaque, so icons/text never depend on the footage behind them.
+ */
+
+/* VU backlight intensity: registered so it can fade with the face's deploy stage. */
+@property --vu-glow {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+
+@layer components {
+  /* ---- Material tokens ----------------------------------------------------------------------------- */
+  .media-skin .deck {
+    /* Palette from monitor.css (.media-skin): graphite faceplates, recess interiors. */
+    --metal-deep: var(--recess, #111516); /* recesses, windows, slots */
+    --metal-low: var(--face-lo, #1c2021);
+    --metal-mid: var(--face, #25292a); /* graphite body */
+    --metal-high: var(--face-hi, #303536); /* graphite face, lit edge */
+    --metal-edge: #3a3f40;
+    --bevel-light: rgb(255 255 255 / 0.11);
+    --bevel-dark: rgb(0 0 0 / 0.65);
+    --hairline: rgb(0 0 0 / 0.7);
+    --ink: var(--ivory, #e8e1cf); /* warm ivory legends */
+    --ink-dim: #a39e94;
+    --lamp-red: #e0533b;
+    --vu-face-hot: #4b3517;
+    --vu-face: #241a0d;
+    --vu-ink: #efdfbf;
+
+    /* Brushed metal: fine horizontal grain over a vertical light falloff. */
+    --brushed:
+      repeating-linear-gradient(0deg, rgb(255 255 255 / 0.018) 0 1px, transparent 1px 2px),
+      repeating-linear-gradient(90deg, rgb(255 255 255 / 0.012) 0 1px, transparent 1px 4px);
+    --chassis: var(--brushed), linear-gradient(180deg, var(--metal-high) 0%, var(--metal-mid) 38%, var(--metal-low) 100%);
+    --chassis-bevel:
+      inset 0 1px 0 var(--bevel-light),
+      inset 0 -1px 0 var(--bevel-dark),
+      inset 1px 0 0 rgb(255 255 255 / 0.04),
+      inset -1px 0 0 rgb(0 0 0 / 0.35),
+      0 0 0 1px var(--hairline),
+      0 8px 18px -8px rgb(0 0 0 / 0.8);
+    --window-bevel: inset 0 1px 3px rgb(0 0 0 / 0.9), inset 0 0 0 1px rgb(0 0 0 / 0.8), 0 1px 0 rgb(255 255 255 / 0.07);
+    --radius: 4px;
+
+    /* Motion: weighted start, firm stop — modules travel, then lock. No overshoot, no bounce. */
+    --deck-step: 140ms;
+    --deck-move: 320ms;
+    --deck-easing: cubic-bezier(0.72, 0, 0.16, 1);
+
+    --deck-surface: var(--metal-mid);
+    --instrument-surface: var(--metal-deep);
+    --deck-foreground: var(--ink);
+    --deck-fallback-accent: #e9a343; /* warm amber pilot lamp */
+    --cluster-seam: 2px;
+    --cluster-pad: 3px;
+    --deck-seam: clamp(4px, 0.9cqw, 8px);
+    --lamp-fade: 120ms; /* indicator lamps */
+    --glow-fade: 600ms; /* VU backlight */
+
+    font-family: system-ui, sans-serif;
+  }
+
+  /* ---- Chassis modules ------------------------------------------------------------------------------ */
+  .media-skin .deck-module {
+    background: var(--chassis);
+    box-shadow: var(--chassis-bevel);
+    border-radius: var(--radius);
+    gap: 2px;
+    transition:
+      margin var(--deck-move) var(--deck-easing) var(--deck-delay),
+      min-width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      padding var(--deck-move) var(--deck-easing) var(--deck-delay),
+      translate var(--deck-move) var(--deck-easing) var(--deck-delay),
+      border-radius var(--deck-move) var(--deck-easing) var(--deck-delay);
+  }
+  /* Core: the master unit. Stage-1 "power" seam along its top edge carries the (dimmed) accent. */
+  .media-skin .deck-core {
+    position: relative;
+    border-top: 1px solid var(--deck-accent-soft);
+    background: var(--brushed), linear-gradient(180deg, #343a3b 0%, var(--metal-mid) 34%, var(--metal-low) 100%);
+  }
+  /* One body: inner (joining) corners stay square in EVERY state; only the machine's outer corners round. */
+  .media-skin .deck-left { position: relative; border-start-end-radius: 0; border-end-end-radius: 0; }
+  .media-skin .deck-right { position: relative; border-start-start-radius: 0; border-end-start-radius: 0; }
+  .media-skin .deck-core { border-end-start-radius: 0; border-end-end-radius: 0; }
+  .media-skin .deck[data-deck='compact'] .deck-core { border-radius: 0; }
+
+  /* Joint flanges: the faces that meet the core are darker machined edges, so an open seam reads as a
+     mechanical joint between housings, not empty space between boxes. */
+  .media-skin .deck-left { box-shadow: var(--chassis-bevel), inset -2px 0 0 rgb(0 0 0 / 0.45); }
+  .media-skin .deck-right { box-shadow: var(--chassis-bevel), inset 2px 0 0 rgb(0 0 0 / 0.45); }
+  .media-skin .deck-core { box-shadow: var(--chassis-bevel), inset 2px 0 0 rgb(0 0 0 / 0.4), inset -2px 0 0 rgb(0 0 0 / 0.4); }
+
+  /* Telescoping beams: each side module carries a ribbed steel sleeve that reaches into the core housing.
+     Closed, it is fully hidden inside both housings; as the seam opens (the module's own margin transition,
+     same stage + timing as before) the beam is drawn out, so the side module stays physically attached. */
+  .media-skin .deck-left::before,
+  .media-skin .deck-right::before {
+    content: '';
+    position: absolute;
+    z-index: -1; /* behind every housing; only the part spanning the seam shows */
+    top: 22%;
+    bottom: 14%;
+    width: calc(var(--deck-seam) + 24px); /* seam + 12px buried in each housing */
+    background:
+      linear-gradient(90deg, rgb(0 0 0 / 0.55), transparent 3px calc(100% - 3px), rgb(0 0 0 / 0.55)), /* shadowed mouths */
+      repeating-linear-gradient(90deg, rgb(255 255 255 / 0.06) 0 1px, transparent 1px 3px), /* ribbing */
+      linear-gradient(180deg, #34383e 0%, #202327 45%, #121417 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 -1px 0 rgb(0 0 0 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.6);
+  }
+  .media-skin .deck-left::before { inset-inline-end: calc(-1 * var(--deck-seam) - 12px); }
+  .media-skin .deck-right::before { inset-inline-start: calc(-1 * var(--deck-seam) - 12px); }
+
+  /* Time: a recessed readout window with tabular digits. */
+  .media-skin .deck-time {
+    padding: 4px 7px 3px;
+    border-radius: 2px;
+    background: var(--metal-deep);
+    box-shadow: var(--window-bevel);
+    font: 600 12px/1 ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+  }
+  .media-skin .deck-time .media-time-separator,
+  .media-skin .deck-time .media-time-duration-value { color: var(--ink-dim); opacity: 1; }
+
+  /* Seek: a machined slot; the accent fill is the one large lit element on the deck. */
+  .media-skin .deck .media-time-slider-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--metal-deep);
+    box-shadow: inset 0 1px 2px #000, 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  .media-skin .deck .media-time-slider-track::before { background-color: transparent; }
+  .media-skin .deck .media-time-slider-buffer { background-color: rgb(255 255 255 / 0.1); border-radius: 3px; }
+  .media-skin .deck .media-time-slider-fill {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--deck-accent), white 18%), var(--deck-accent));
+    border-radius: 3px;
+    box-shadow: 0 0 6px -1px color-mix(in oklab, var(--deck-accent) 60%, transparent);
+  }
+  .media-skin .deck .media-time-slider-thumb {
+    width: 10px;
+    height: 16px;
+    border-radius: 2px;
+    border: 1px solid #000;
+    /* Champagne metal with one grip groove across the middle. */
+    background:
+      linear-gradient(180deg, transparent calc(50% - 1px), var(--trim-lo, #716c60) calc(50% - 1px) 50%, rgb(255 255 255 / 0.55) 50% calc(50% + 1px), transparent calc(50% + 1px)),
+      linear-gradient(180deg, var(--trim-hi, #cec5af), var(--trim, #a89f8c) 55%, var(--trim-lo, #716c60));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.6);
+  }
+
+  /* ---- Tactile keys --------------------------------------------------------------------------------- */
+  /* Caps: graphite face, shallow bevel, subtle concave dish (darker toward the top of the face). */
+  .media-skin .deck .media-button {
+    position: relative;
+    border-radius: 3px;
+    color: var(--ink);
+    background:
+      radial-gradient(ellipse 80% 70% at 50% 62%, rgb(255 255 255 / 0.035), transparent 70%),
+      linear-gradient(180deg, #1d2122 0%, #252a2b 55%, #2c3132 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.13),
+      inset 0 -1px 0 rgb(0 0 0 / 0.5),
+      inset 0 2px 3px rgb(0 0 0 / 0.28),
+      0 1px 0 rgb(0 0 0 / 0.6),
+      0 0 0 1px rgb(0 0 0 / 0.6);
+    transition: background-color 80ms, translate 60ms, box-shadow 60ms;
+  }
+  @media (hover: hover) {
+    .media-skin .deck .media-button:hover:not(:disabled) {
+      background:
+        radial-gradient(ellipse 80% 70% at 50% 62%, rgb(255 255 255 / 0.06), transparent 70%),
+        linear-gradient(180deg, #232829 0%, #2c3132 55%, #343a3b 100%);
+    }
+  }
+  /* Press: the key travels 1px and its bevel inverts. */
+  .media-skin .deck .media-button:active:not(:disabled) {
+    translate: 0 1px;
+    background: linear-gradient(180deg, #17191b, #202326);
+    box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(0 0 0 / 0.6);
+  }
+  .media-skin .deck .media-button:disabled { opacity: 0.45; }
+
+  /* Pilot lamps: tiny indicator above a key, lit by state (video accent), red for mute. */
+  .media-skin .deck :is(
+      .media-play-button,
+      .media-mute-button,
+      .media-captions-button,
+      .media-pip-button,
+      .media-fullscreen-button,
+      .deck-toggle,
+      .deck-cluster-toggle
+    )::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    inset-inline-end: 3px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #2b2b2b;
+    box-shadow: inset 0 1px 1px #000;
+    transition: background-color var(--lamp-fade), box-shadow var(--lamp-fade);
+  }
+  .media-skin .deck :is(
+      .media-play-button[data-started]:not([data-paused]),
+      .media-captions-button[data-active],
+      .media-pip-button[data-pip],
+      .media-fullscreen-button[data-fullscreen],
+      .deck-toggle[aria-expanded='true'],
+      .deck-cluster-toggle[aria-expanded='true']
+    )::after {
+    background: var(--deck-accent);
+    box-shadow: 0 0 4px 1px color-mix(in oklab, var(--deck-accent) 70%, transparent);
+  }
+  .media-skin .deck .media-mute-button[data-muted]::after {
+    background: var(--lamp-red);
+    box-shadow: 0 0 4px 1px color-mix(in oklab, var(--lamp-red) 70%, transparent);
+  }
+  /* The deck keys no longer need the placeholder accent underline: their lamp shows state. */
+  .media-skin .deck .deck-toggle { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.13), inset 0 -1px 0 rgb(0 0 0 / 0.5), inset 0 2px 3px rgb(0 0 0 / 0.28), 0 1px 0 rgb(0 0 0 / 0.6), 0 0 0 1px rgb(0 0 0 / 0.6); }
+
+  /* ---- Instrument cluster housing ------------------------------------------------------------------- */
+  .media-skin .deck-instruments {
+    padding: var(--cluster-pad) var(--cluster-pad) 0;
+    gap: 0;
+    background: var(--chassis);
+    border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow:
+      inset 0 1px 0 var(--bevel-light),
+      inset 1px 0 0 rgb(255 255 255 / 0.04),
+      inset -1px 0 0 rgb(0 0 0 / 0.35),
+      0 0 0 1px var(--hairline),
+      0 -6px 14px -8px rgb(0 0 0 / 0.7);
+  }
+
+  /* Lift columns: the instrument module rides up out of the chassis hatch on two guide posts that run down
+     behind the core into the housing (z -1: behind every housing; only the part beside the module shows). */
+  .media-skin .deck-instruments { position: relative; }
+  .media-skin .deck-instruments::before,
+  .media-skin .deck-instruments::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 5px;
+    bottom: calc(-1 * var(--deck-lift) - 6px);
+    width: 4px;
+    border-radius: 1px;
+    background:
+      repeating-linear-gradient(180deg, rgb(255 255 255 / 0.08) 0 1px, transparent 1px 4px), /* rack teeth */
+      linear-gradient(90deg, #4a5057, #2a2e33 55%, #121417);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.75);
+  }
+  .media-skin .deck-instruments::before { inset-inline-start: -5px; }
+  .media-skin .deck-instruments::after { inset-inline-end: -5px; }
+
+  /* Windows: every instrument sits recessed behind the faceplate. */
+  /* ... each behind a matching narrow champagne rim (lit top edge, shadowed bottom). */
+  .media-skin .deck-vu,
+  .media-skin .deck-scope {
+    border-radius: 2px;
+    box-shadow:
+      var(--window-bevel),
+      0 -1px 0 1px var(--trim-hi, #cec5af),
+      0 0 0 1px var(--trim, #a89f8c),
+      0 1px 0 1px var(--trim-lo, #716c60);
+  }
+  .media-skin .deck-scope {
+    background:
+      repeating-linear-gradient(0deg, rgb(255 255 255 / 0.035) 0 1px, transparent 1px 25%), /* graticule */
+      linear-gradient(180deg, #0b0c0e, #050506);
+  }
+  .media-skin .deck-scope-bars {
+    filter: drop-shadow(0 0 2px color-mix(in oklab, var(--deck-accent) 45%, transparent));
+  }
+  .media-skin .deck-scope-bars span {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--deck-accent), white 22%), var(--deck-accent) 40%);
+  }
+
+  /* ---- VU meters: warm backlit faces under glass ---- */
+  .media-skin .deck-vu {
+    --vu-glow: 0%;
+    background:
+      linear-gradient(168deg, rgb(255 255 255 / 0.09) 0 22%, transparent 42%), /* glass sheen */
+      radial-gradient(circle at 50% calc(100% + 4px), #050505 0 6px, #4a4d52 6.5px 7.5px, transparent 8px), /* pivot cap */
+      /* Backlight: the video accent lights the face from below the pivot up behind the scale, then falls off
+         to a dark rim so legends and ticks stay crisp. Contained by the face (overflow: hidden). */
+      radial-gradient(ellipse 150% 120% at 50% 110%,
+        color-mix(in oklab, var(--deck-accent) var(--vu-glow), var(--vu-face-hot)) 0%,
+        color-mix(in oklab, var(--deck-accent) calc(var(--vu-glow) * 0.3), var(--vu-face)) 50%,
+        #0d0a06 100%);
+    transition:
+      width var(--deck-move) var(--deck-easing) var(--deck-delay),
+      margin var(--deck-move) var(--deck-easing) var(--deck-delay),
+      opacity var(--deck-move) ease var(--deck-delay),
+      visibility var(--deck-move) linear var(--deck-delay),
+      --vu-glow var(--glow-fade) ease var(--deck-delay);
+  }
+  /* Lit whenever the cluster is open: the colour comes from the picture, not the audio. */
+  .media-skin .deck-instruments[data-cluster='expanded'] .deck-vu { --vu-glow: 50%; }
+  /* Scale: major ticks every 12°, legend-ink, on a ring around the pivot. */
+  .media-skin .deck-vu::before {
+    background: repeating-conic-gradient(from -49deg, var(--vu-ink) 0 1.6deg, transparent 1.6deg 12deg);
+    mask: radial-gradient(circle closest-side, transparent 83%, #000 84% 93%, transparent 94%);
+    opacity: 0.85;
+  }
+  /* Arc with the red overload zone (+0 VU and up). */
+  .media-skin .deck-vu::after {
+    inset: auto auto -4px 50%;
+    width: auto;
+    height: 170%;
+    aspect-ratio: 1;
+    translate: -50% 50%;
+    border-radius: 50%;
+    background: conic-gradient(from -49deg,
+      color-mix(in oklab, var(--deck-accent) 60%, rgb(239 223 191)) 0 66deg, /* scale arc takes the picture's colour */
+      var(--lamp-red) 66deg 98deg, transparent 98deg);
+    mask: radial-gradient(circle closest-side, transparent 80%, #000 80.5% 82.5%, transparent 83%);
+    opacity: 1;
+  }
+  .media-skin .deck-vu-needle {
+    width: 1.5px;
+    background: linear-gradient(0deg, transparent 0 14%, #f6ead2 14% 55%, color-mix(in oklab, var(--deck-accent) 40%, #f6ead2) 100%);
+    filter: drop-shadow(1px 1px 1px rgb(0 0 0 / 0.7)) drop-shadow(0 0 2px color-mix(in oklab, var(--deck-accent) 55%, transparent));
+  }
+  .media-skin .deck-vu-label {
+    top: 4px;
+    inset-inline-start: 6px;
+    color: var(--vu-ink);
+    font: 700 8px/1 ui-monospace, monospace;
+    letter-spacing: 0.12em;
+    opacity: 0.85;
+  }
+  .media-skin .deck-vu-label::after {
+    content: ' VU'; /* decorative legend (parent is aria-hidden) */
+    opacity: 0.55;
+  }
+
+  /* ---- Graphic EQ: miniature faders ---- */
+  .media-skin .deck-eq-band { color: var(--ink-dim); }
+  .media-skin .deck-eq-value { color: color-mix(in oklab, var(--deck-accent), white 15%); }
+  .media-skin .deck-eq-label { color: var(--ink); opacity: 0.8; letter-spacing: 0.04em; }
+  .media-skin .deck-eq-slider {
+    appearance: none;
+    -webkit-appearance: none;
+    background:
+      linear-gradient(90deg, transparent 0 calc(50% - 2px), var(--metal-deep) calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)), /* slot */
+      linear-gradient(0deg, transparent calc(50% - 0.5px), rgb(255 255 255 / 0.3) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)); /* 0 dB detent */
+    border-radius: 2px;
+  }
+  .media-skin .deck-eq-slider::-webkit-slider-runnable-track { background: transparent; }
+  .media-skin .deck-eq-slider::-moz-range-track { background: transparent; }
+  .media-skin .deck-eq-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 9px;
+    border-radius: 2px;
+    border: 1px solid #000;
+    background:
+      linear-gradient(180deg, transparent 3px, var(--deck-accent) 3px 5px, transparent 5px),
+      linear-gradient(180deg, #e6e8eb, #9ea2a8 55%, #6c7076);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.85), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  }
+  .media-skin .deck-eq-slider::-moz-range-thumb {
+    width: 14px;
+    height: 9px;
+    border-radius: 2px;
+    border: 1px solid #000;
+    background:
+      linear-gradient(180deg, transparent 3px, var(--deck-accent) 3px 5px, transparent 5px),
+      linear-gradient(180deg, #e6e8eb, #9ea2a8 55%, #6c7076);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.85);
+  }
+  .media-skin .deck-eq-slider:disabled::-webkit-slider-thumb { background: linear-gradient(180deg, #5d6166, #3b3e42); }
+  .media-skin .deck-eq-slider:disabled::-moz-range-thumb { background: linear-gradient(180deg, #5d6166, #3b3e42); }
+  @media (pointer: coarse) {
+    .media-skin .deck-eq-slider::-webkit-slider-thumb { width: 20px; height: 14px; }
+    .media-skin .deck-eq-slider::-moz-range-thumb { width: 20px; height: 14px; }
+  }
+
+  /* FLAT: a small hardware key with an engraved legend. */
+  /* FLAT: a small, low-profile hardware key that sits in the EQ's own side column. */
+  .media-skin .deck .deck-eq-flat {
+    border: 0;
+    min-height: 24px; /* WCAG 2.5.8 target size */
+    padding: 0 7px;
+    color: var(--ink);
+    font-size: 8px;
+    letter-spacing: 0.14em;
+  }
+  .media-skin .deck-eq-status {
+    font-size: 7px;
+    line-height: 1.15;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink-dim);
+  }
+  .media-skin .deck-eq-status::before {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #2b2b2b;
+    box-shadow: inset 0 1px 1px #000;
+  }
+  .media-skin .deck-instruments[data-signal='live'] .deck-eq-status::before {
+    background: var(--deck-accent);
+    box-shadow: 0 0 4px 1px color-mix(in oklab, var(--deck-accent) 70%, transparent);
+  }
+
+  /* ---- Focus: always last, always on top of the material ---- */
+  .media-skin .deck :focus-visible {
+    outline: 2px solid var(--deck-focus-outer) !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--deck-focus-inner) !important;
+  }
+
+  /* ---- Preferences ---- */
+  @media (prefers-reduced-motion: reduce) {
+    /* Must restate deck.css's zeroing: this file sets --deck-step/--deck-move later in the cascade. */
+    .media-skin .deck { --deck-step: 0ms; --deck-move: 0ms; --lamp-fade: 0ms; --glow-fade: 0ms; }
+    .media-skin .deck .media-button { transition: none; }
+    .media-skin .deck .media-button.deck-cluster-toggle { transition: none; } /* its own rule in deck.css outranks the one above */
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .media-skin .deck {
+      --brushed: linear-gradient(transparent, transparent);
+      --chassis: linear-gradient(#111, #111);
+    }
+    .media-skin .deck-scope-bars { filter: none; }
+  }
+  @media (forced-colors: active) {
+    .media-skin .deck .media-button,
+    .media-skin .deck-instruments { background: ButtonFace; box-shadow: none; border: 1px solid ButtonText; }
+    .media-skin .deck :is(.media-button)::after { display: none; }
+  }
+}

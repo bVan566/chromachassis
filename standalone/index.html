@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ChromaChassis</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./chromachassis.css" />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0b0c0d; color: #c9c4b8; font: 14px/1.5 system-ui, sans-serif; }
+      main { max-width: 64rem; margin: 0 auto; padding: 24px 16px; }
+      #player { width: 100%; }
+      footer { margin-top: 20px; font-size: 12px; opacity: 0.6; text-align: center; }
+      footer a { color: inherit; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="player"></div>
+      <footer>ChromaChassis by bVan! &middot; Built on <a href="https://videojs.org">Video.js</a></footer>
+    </main>
+
+    <script src="./chromachassis.standalone.js"></script>
+    <script>
+      /*
+       * ---- Your settings -------------------------------------------------------------------------------------
+       * Open this file in any text editor (Notepad works), change the values below, save, and reload the page.
+       *
+       *   src           Video address. An HLS stream ending in .m3u8, or an MP4/WebM file URL. Required.
+       *   poster        Image shown before playback starts. Use '' for none.
+       *   chapters      WebVTT chapters file for the seek bar. Use '' for none.
+       *   initialState  'compact' (closed machine) or 'expanded' (full console open on load).
+       *   instruments   true shows the VU meters, spectrum and EQ module; false hides it.
+       *   autoplay      true starts playing on load (browsers then force it muted).
+       *   muted, loop   true or false.
+       *
+       * Local video files: see "Playing your own videos" in README.txt.
+       * ---------------------------------------------------------------------------------------------------------
+       */
+      var SETTINGS = {
+        src: 'https://stream.mux.com/83EzHOvVzVN01AsrD01BCpiH02Pj3S8mfzBOu101w2nHC5s.m3u8',
+        poster: 'https://image.mux.com/83EzHOvVzVN01AsrD01BCpiH02Pj3S8mfzBOu101w2nHC5s/thumbnail.webp?time=69',
+        chapters: '',
+        initialState: 'compact',
+        instruments: true,
+        autoplay: false,
+        muted: false,
+        loop: false,
+      };
+
+      ChromaChassis.createChromaChassis(document.getElementById('player'), {
+        src: SETTINGS.src,
+        poster: SETTINGS.poster || undefined,
+        chapters: SETTINGS.chapters || undefined,
+        initialState: SETTINGS.initialState,
+        instruments: SETTINGS.instruments,
+        autoplay: SETTINGS.autoplay,
+        muted: SETTINGS.muted,
+        loop: SETTINGS.loop,
+      });
+    </script>
+  </body>
+</html>

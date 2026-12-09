@@ -1,0 +1,494 @@
+/*
+ * Monitor chassis — one machine: screen housing, lower command housing with recessed deployment bays,
+ * dormant CRT tube with a one-shot power-on (ignition) sequence. Loaded after deck-finish.css.
+ *
+ * Geometry (windowed). The container IS the chassis. The media element is the screen: inset by the bezel
+ * (--ch-top, --ch-side) and the lower housing (--ch-bottom), at the host's ratio. So the picture is never cropped
+ * or covered by hardware; the player grows taller instead. Lower housing, top to bottom:
+ *   sill bar (--ch-lip: the screen's lower trim; the instrument hatch is cut into it)
+ *   tray (--ch-tray-pad + one module height --ch-deck-h + --ch-tray-pad): the deck docks here (deck.css).
+ * Bays are cut from the deck's own footprint tokens (--bay-l, --core-open, --bay-r, --scope-compact), so each
+ * module lands in its own recess. Fullscreen: every chassis token is 0, the picture runs edge to edge.
+ *
+ * Layers: chassis paint on the container (under the video) · .deck-monitor z10 (bezel hardware, tube
+ * ignition) · bays inside the deck z30 behind the modules (same coordinate system as the modules).
+ * All decorative: aria-hidden, pointer-events: none.
+ *
+ * Screen state: DORMANT until deck.ts sees the first real playback and sets [data-powered] on the container
+ * (a blocked autoplay stays dormant); then POWERED for good, so pause/resume/seek never replay it.
+ * Animations fill forwards only: during their delays the resting (dark / unlit) styles show.
+ */
+
+@layer components {
+  /* ---- Chassis geometry --------------------------------------------------------------------------- */
+  .media-skin {
+    --ch-side: clamp(6px, 1.4cqw, 14px);
+    --ch-top: clamp(8px, 1.9cqw, 18px);
+    --ch-lip: clamp(4px, 0.8cqw, 7px);
+    --ch-tray-pad: clamp(4px, 0.9cqw, 8px);
+    --ch-deck-h: calc(var(--media-spacing) * 10); /* one module: 32px key + padding (deck.css) */
+    --ch-bottom: calc(var(--ch-lip) + var(--ch-deck-h) + 2 * var(--ch-tray-pad));
+    /* shortcut: the workbench's "intrinsic" ratio (auto) is not supported; screens default to 16:9. */
+    --media-screen-ratio: var(--preview-player-ratio, 16 / 9);
+
+    /* ---- Finish palette ---- */
+    --cast: #777c70; /* outer casting: matte powder coat */
+    --cast-hi: #929589;
+    --cast-lo: #53594f;
+    --face: #25292a; /* working faceplates: graphite */
+    --face-hi: #303536;
+    --face-lo: #1c2021;
+    --recess: #111516; /* compartment interiors */
+    --trim: #a89f8c; /* champagne aluminium: narrow rims only */
+    --trim-hi: #cec5af;
+    --trim-lo: #716c60;
+    --ivory: #e8e1cf; /* legends on dark faces */
+    --shell-ink: #171c18; /* legends on the painted shell */
+    --lamp-amber: #dca453; /* fixed power indicator */
+    --seam: rgb(0 0 0 / 0.42); /* the one panel seam: 1px everywhere */
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --screw: radial-gradient(circle, #2a2d28 0 0.7px, #8d9085 1px 1.6px, #5d6258 2px 2.5px, #2b2e29 2.7px 3.1px, transparent 3.3px);
+  }
+  @media (pointer: coarse) {
+    .media-skin { --ch-deck-h: 52px; } /* 44px touch keys */
+  }
+  .media-skin:fullscreen {
+    --ch-side: 0px;
+    --ch-top: 0px;
+    --ch-lip: 0px;
+    --ch-tray-pad: 0px;
+    --ch-bottom: 0px;
+  }
+
+  /* The chassis grows around the screen: the host's ratio applies to the screen, not to the whole machine. */
+  .media-skin.media-container:not(:fullscreen) {
+    aspect-ratio: auto !important; /* outranks the host's (unlayered) ratio on the player box */
+    border-radius: 9px;
+    corner-shape: bevel; /* shallow clipped corners where supported; rounded elsewhere */
+    /* Matte powder-coated casting: lit from above, falling to the darker lower edge. */
+    background:
+      var(--grain),
+      linear-gradient(180deg, var(--cast-hi) 0, var(--cast) 3%, var(--cast) 82%, color-mix(in oklab, var(--cast), var(--cast-lo)) 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 -2px 0 var(--cast-lo),
+      inset 1px 0 0 rgb(255 255 255 / 0.1),
+      inset -1px 0 0 rgb(0 0 0 / 0.18);
+  }
+  /* shortcut: media elements this skin is known to host; add others here if the skin is reused. */
+  .media-skin > :is(video, mux-video, hls-video) {
+    display: block;
+    /* The media fills the player's width by default; take the side bezels off it so the picture sits exactly in
+       the screen window instead of running past the right bezel. */
+    width: calc(100% - 2 * var(--ch-side));
+    height: auto;
+    margin: var(--ch-top) var(--ch-side) var(--ch-bottom);
+    aspect-ratio: var(--media-screen-ratio);
+  }
+  .media-skin:fullscreen > :is(video, mux-video, hls-video) { height: 100%; aspect-ratio: auto; }
+  .media-skin .media-poster { inset: var(--ch-top) var(--ch-side) var(--ch-bottom); width: auto; height: auto; }
+  /* The deck no longer sits on the picture when windowed: no contrast scrim needed over the screen. */
+  .media-skin:not(:fullscreen) .video-controls-backdrop { display: none; }
+
+  /* ---- Monitor layer ---------------------------------------------------------------------------------- */
+  .media-skin .deck-monitor {
+    /* Power lamp first, then (one deck step later) the tube ignites. Short: ~1s from Play to clean picture. */
+    --monitor-step: 140ms;
+    --ignite-delay: var(--monitor-step);
+    --ignite-move: 860ms;
+
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    border-radius: inherit;
+  }
+
+  /* Top bezel hardware: a fastener in each corner. */
+  .media-skin .deck-monitor::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--ch-top);
+    background:
+      var(--screw) left calc(var(--ch-side) / 2 - 3.5px) center / 7px 7px no-repeat,
+      var(--screw) right calc(var(--ch-side) / 2 - 3.5px) center / 7px 7px no-repeat;
+  }
+  /* Stepped shell: the casting steps down 4px in from its outer edge (one seam, lit upper edge). Drawn as a
+     transparent outline, so it never covers the picture (the bezel is always wider than the step). */
+  .media-skin .deck-monitor::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 7px;
+    corner-shape: bevel;
+    box-shadow: 0 0 0 1px var(--seam), inset 0 1px 0 rgb(255 255 255 / 0.16);
+  }
+
+  /* Screen window: graphite inner track, a narrow champagne rim, faint tube vignette.
+     Everything inside (dormant tube, ignition) is clipped to the glass. */
+  .media-skin .deck-screen {
+    position: absolute;
+    inset: var(--ch-top) var(--ch-side) var(--ch-bottom);
+    overflow: hidden;
+    border-radius: 3px;
+    box-shadow:
+      0 0 0 1px #000,
+      0 0 0 2px var(--face-lo), /* graphite track */
+      0 -1px 0 3px var(--trim-hi), /* champagne rim, lit from above */
+      0 0 0 3px var(--trim),
+      0 1px 0 3px var(--trim-lo),
+      inset 0 0 0 1px rgb(0 0 0 / 0.7),
+      inset 0 0 18px rgb(0 0 0 / 0.28);
+  }
+
+  /* Lower housing face: its own panel below the sill bar, fastened at both ends. */
+  .media-skin .deck-housing {
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(var(--ch-bottom) - var(--ch-lip));
+    border-radius: 0 0 9px 9px;
+    corner-shape: bevel;
+    /* Lower shoulders: the same casting, shaded under the sill bar and toward the lower edge;
+       screws sit at the shoulder ends (fixed panel junctions). */
+    background:
+      var(--screw) left calc(var(--ch-side) / 2 + var(--ch-tray-pad) / 2 - 3.5px) top 6px / 7px 7px no-repeat,
+      var(--screw) right calc(var(--ch-side) / 2 + var(--ch-tray-pad) / 2 - 3.5px) top 6px / 7px 7px no-repeat,
+      var(--grain),
+      linear-gradient(180deg, color-mix(in oklab, var(--cast), black 14%), var(--cast) 18%, var(--cast) 70%, color-mix(in oklab, var(--cast), var(--cast-lo) 70%));
+    box-shadow: inset 0 1px 0 var(--seam), inset 0 2px 0 rgb(255 255 255 / 0.12), inset 0 -2px 0 var(--cast-lo);
+  }
+
+  /* Sill bar: the screen's lower trim, a rounded bar across its bottom edge. The dark
+     top line is the glass seam. */
+  .media-skin .deck-roller {
+    position: absolute;
+    inset-inline: calc(var(--ch-side) - 3px);
+    bottom: calc(var(--ch-bottom) - var(--ch-lip));
+    height: var(--ch-lip);
+    border-radius: 2px;
+    background: linear-gradient(180deg, #050606 0 1px, #4a504f 1px, var(--face-hi) 35%, var(--face) 70%, var(--face-lo));
+    box-shadow: 0 1px 0 rgb(0 0 0 / 0.55), 0 0 0 1px var(--seam);
+  }
+
+  /* Top plate: a graphite faceplate set into the casting's top rail; carries the badge and power lamp. */
+  .media-skin .deck-topplate {
+    position: absolute;
+    top: 2px;
+    height: calc(var(--ch-top) - 4px);
+    inset-inline: calc(var(--ch-side) + 6px);
+    border-radius: 2px;
+    background: linear-gradient(180deg, var(--face-hi), var(--face) 55%, var(--face-lo));
+    box-shadow: 0 0 0 1px var(--seam), 0 1px 0 rgb(255 255 255 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  }
+
+  /* Identification plate: two-bar emblem, CHROMACHASSIS with a heavier CHASSIS. */
+  .media-skin .deck-monitor-badge {
+    position: absolute;
+    top: 0;
+    inset-inline-start: calc(var(--ch-side) + 14px);
+    height: var(--ch-top);
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+    font: 600 7px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    letter-spacing: 0.26em;
+    color: var(--ivory);
+  }
+  .media-skin .deck-monitor-badge b { font-weight: 800; letter-spacing: 0.18em; }
+  .media-skin .deck-emblem { width: 12px; height: 5px; flex: none; }
+
+  /* Power lamp: fixed amber when powered, no glow onto the enclosure. */
+  .media-skin .deck-monitor-lamp {
+    position: absolute;
+    top: calc(var(--ch-top) / 2 - 2.5px);
+    inset-inline-end: calc(var(--ch-side) + 14px);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #2a2a2a;
+    box-shadow: inset 0 1px 1px #000, 0 0 0 1px rgb(0 0 0 / 0.6);
+    transition: background-color 120ms, box-shadow 120ms;
+  }
+  .media-skin .deck-monitor-lamp::before {
+    content: 'POWER';
+    position: absolute;
+    inset-inline-end: 10px;
+    top: 50%;
+    translate: 0 -50%;
+    font: 700 6px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    letter-spacing: 0.24em;
+    color: var(--ivory);
+  }
+
+  /* ---- Recessed deployment bays (inside the deck: same centre and tokens as the modules) ---------------- */
+  .media-skin .deck-bays {
+    --bay-lip: 2px; /* each recess is this much larger than its module on every side */
+    position: absolute;
+    inset: 0;
+    z-index: -1; /* behind every module (the deck isolates its own stack) */
+    pointer-events: none;
+  }
+  /* Command faceplate: graphite panel spanning exactly the three bays (+6px margin), set into the casting.
+     Whatever casting is left at either end is a fixed shoulder. */
+  .media-skin .deck-faceplate {
+    position: absolute;
+    left: calc(50% - var(--core-open) / 2 - var(--deck-seam) - var(--bay-l) - var(--bay-lip) - 6px);
+    right: calc(50% - var(--core-open) / 2 - var(--deck-seam) - var(--bay-r) - var(--bay-lip) - 6px);
+    bottom: calc(3px - var(--ch-tray-pad));
+    height: calc(var(--ch-deck-h) + 2 * var(--ch-tray-pad) - 3px);
+    border-radius: 3px 3px 2px 2px;
+    background: linear-gradient(180deg, var(--face-hi), var(--face) 45%, var(--face-lo));
+    box-shadow: 0 0 0 1px var(--seam), 0 1px 0 rgb(255 255 255 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  /* Shoulders: the fixed casting either side of the faceplate. Short ventilation slots (and SERIES 01 on the
+     left) only appear when the shoulder is wide enough (each shoulder is its own size container). */
+  .media-skin .deck-shoulder {
+    position: absolute;
+    bottom: calc(3px - var(--ch-tray-pad));
+    height: calc(var(--ch-deck-h) + 2 * var(--ch-tray-pad) - 3px);
+    container-type: size;
+  }
+  .media-skin .deck-shoulder-left {
+    left: calc(-1 * (var(--ch-side) + var(--ch-tray-pad)));
+    width: calc(50% + var(--ch-side) + var(--ch-tray-pad) - var(--core-open) / 2 - var(--deck-seam) - var(--bay-l) - var(--bay-lip) - 6px);
+  }
+  .media-skin .deck-shoulder-right {
+    right: calc(-1 * (var(--ch-side) + var(--ch-tray-pad)));
+    width: calc(50% + var(--ch-side) + var(--ch-tray-pad) - var(--core-open) / 2 - var(--deck-seam) - var(--bay-r) - var(--bay-lip) - 6px);
+  }
+  .media-skin .deck-shoulder::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 26%;
+    translate: -50% 0;
+    width: 26px;
+    height: 12px;
+    background: repeating-linear-gradient(180deg, #2c302a 0 2px, rgb(255 255 255 / 0.22) 2px 3px, transparent 3px 4.5px);
+    border-radius: 1px;
+  }
+  .media-skin .deck-shoulder-left::after {
+    content: 'SERIES 01';
+    position: absolute;
+    left: 50%;
+    bottom: 18%;
+    translate: -50% 0;
+    font: 700 6px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    letter-spacing: 0.2em;
+    white-space: nowrap;
+    color: var(--shell-ink);
+  }
+  @container (width < 44px) or (height < 40px) {
+    .media-skin .deck-shoulder::before { display: none; }
+  }
+  @container (width < 60px) or (height < 40px) {
+    .media-skin .deck-shoulder-left::after { display: none; }
+  }
+
+  .media-skin .deck-bay {
+    position: absolute;
+    bottom: calc(-1 * var(--bay-lip));
+    height: calc(var(--ch-deck-h) + 2 * var(--bay-lip));
+    border-radius: 4px;
+    background:
+      /* guide rails the modules run on */
+      linear-gradient(180deg, transparent 0 33%, rgb(255 255 255 / 0.05) 33% calc(33% + 1px), transparent calc(33% + 1px) 67%,
+        rgb(255 255 255 / 0.05) 67% calc(67% + 1px), transparent calc(67% + 1px)),
+      linear-gradient(180deg, color-mix(in oklab, var(--recess), black 45%), var(--recess) 45%);
+    box-shadow:
+      inset 0 2px 4px rgb(0 0 0 / 0.85),
+      inset 0 0 0 1px rgb(0 0 0 / 0.9),
+      0 0 0 1px rgb(206 197 175 / 0.16), /* narrow lit entrance lip */
+      0 1px 0 1px rgb(255 255 255 / 0.08);
+  }
+  .media-skin .deck-bay-core {
+    left: calc(50% - var(--core-open) / 2 - var(--bay-lip));
+    width: calc(var(--core-open) + 2 * var(--bay-lip));
+  }
+  .media-skin .deck-bay-left {
+    right: calc(50% + var(--core-open) / 2 + var(--deck-seam) - var(--bay-lip));
+    width: calc(var(--bay-l) + 2 * var(--bay-lip));
+  }
+  .media-skin .deck-bay-right {
+    left: calc(50% + var(--core-open) / 2 + var(--deck-seam) - var(--bay-lip));
+    width: calc(var(--bay-r) + 2 * var(--bay-lip));
+  }
+  /* End stops: the machined block each side module locks against when deployed. */
+  .media-skin :is(.deck-bay-left, .deck-bay-right)::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, #41464d, #1d2024);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.7);
+  }
+  .media-skin .deck-bay-left::after { left: 1px; }
+  .media-skin .deck-bay-right::after { right: 1px; }
+  /* Legends on the bay floor: readable while the bay is empty, covered once its module deploys. */
+  .media-skin .deck-bay[data-legend]::before {
+    content: attr(data-legend);
+    position: absolute;
+    top: 50%;
+    translate: 0 -50%;
+    font: 700 7px/1 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    letter-spacing: 0.24em;
+    color: var(--ivory);
+    opacity: 0.72;
+  }
+  .media-skin .deck-bay-left::before { left: 10px; }
+  .media-skin .deck-bay-right::before { right: 10px; }
+
+  /* Upper instrument hatch: a slot cut into the sill bar above the core, as wide as the instrument module
+     that rises through it (its folded-cluster width). The lifted core covers it while the module is out. */
+  .media-skin .deck-bay-upper {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    bottom: calc(var(--ch-deck-h) + var(--ch-tray-pad));
+    width: calc(var(--scope-compact) + 2 * var(--cluster-pad));
+    height: var(--ch-lip);
+    border-radius: 1px;
+    background: linear-gradient(180deg, #000, #0e1012);
+    box-shadow: inset 0 1px 2px #000, 0 0 0 1px rgb(0 0 0 / 0.85), 0 1px 0 rgb(255 255 255 / 0.1), -1px 0 0 rgb(255 255 255 / 0.06), 1px 0 0 rgb(255 255 255 / 0.06);
+  }
+
+  /* ---- Dormant tube ---------------------------------------------------------------------------------------
+     Powered-down glass: two halves of one dark tube face (one continuous gradient across both: 100% x 200%),
+     faintly lit in the centre with a soft diagonal reflection, so the screen reads as off, not empty.
+     On power-on the halves part from the centre line: the picture opens vertically out of the ignition line.
+     Transform-only (compositor) animation: no per-frame repaint of the picture. */
+  .media-skin .deck-ignition { position: absolute; inset: 0; }
+  .media-skin .deck-ignition::before,
+  .media-skin .deck-ignition::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: 50%;
+    background:
+      linear-gradient(158deg, transparent 28%, rgb(255 255 255 / 0.04) 40%, rgb(255 255 255 / 0.012) 52%, transparent 60%),
+      radial-gradient(ellipse 72% 68% at 50% 50%, #111516, #080a0b 62%, #030404);
+    background-size: 100% 200%;
+    will-change: transform;
+  }
+  .media-skin .deck-ignition::before { top: 0; background-position: top; }
+  .media-skin .deck-ignition::after { bottom: 0; background-position: bottom; }
+  /* Ignition line + brief phosphor bloom (on the window, centred). */
+  .media-skin .deck-screen::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 2px;
+    translate: 0 -50%;
+    background: linear-gradient(90deg, transparent, #fff3dc 12% 88%, transparent);
+    opacity: 0;
+    z-index: 1;
+  }
+  .media-skin .deck-screen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #fff4e2;
+    opacity: 0;
+    z-index: 1;
+  }
+
+  /* ---- POWERED (first play) ------------------------------------------------------------------------- */
+  .media-skin[data-powered] .deck-monitor-lamp {
+    background: radial-gradient(circle at 40% 35%, #f4d496, var(--lamp-amber) 60%);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 0 2px var(--lamp-amber); /* lit lens only: no glow on the casting */
+  }
+  .media-skin[data-powered] .deck-ignition {
+    animation: deck-ignite var(--ignite-move) ease-out var(--ignite-delay) forwards;
+  }
+  .media-skin[data-powered] .deck-ignition::before {
+    animation: deck-ignite-top var(--ignite-move) ease-out var(--ignite-delay) forwards;
+  }
+  .media-skin[data-powered] .deck-ignition::after {
+    animation: deck-ignite-bottom var(--ignite-move) ease-out var(--ignite-delay) forwards;
+  }
+  .media-skin[data-powered] .deck-screen::before {
+    animation: deck-ignite-line var(--ignite-move) ease-out var(--ignite-delay) forwards;
+  }
+  .media-skin[data-powered] .deck-screen::after {
+    animation: deck-ignite-bloom var(--ignite-move) linear var(--ignite-delay) forwards;
+  }
+
+  /* Power-on, one --ignite-move timeline:
+       0–25%  dark tube; the ignition line draws out from a centre point to full width
+      25–72%  the picture opens vertically from that line (halves part), the line spreads into a glow band
+      28–90%  brightness ramp, then a faint flicker that settles; 100% clean picture, every layer hidden */
+  @keyframes deck-ignite { to { visibility: hidden; } }
+  @keyframes deck-ignite-top {
+    0% { transform: translateY(0); }
+    25% { transform: translateY(-0.4%); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); }
+    72%, 100% { transform: translateY(-101%); }
+  }
+  @keyframes deck-ignite-bottom {
+    0% { transform: translateY(0); }
+    25% { transform: translateY(0.4%); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); }
+    72%, 100% { transform: translateY(101%); }
+  }
+  @keyframes deck-ignite-line {
+    0% { opacity: 1; scale: 0.02 1; animation-timing-function: cubic-bezier(0.2, 0, 0.1, 1); }
+    25% { opacity: 1; scale: 1 1; }
+    45% { opacity: 0.45; scale: 1 40; }
+    68% { opacity: 0; scale: 1 120; }
+    100% { opacity: 0; scale: 1 120; visibility: hidden; }
+  }
+  @keyframes deck-ignite-bloom {
+    0%, 28% { opacity: 0; }
+    40% { opacity: 0.2; }
+    54% { opacity: 0.05; }
+    62% { opacity: 0.11; }
+    70% { opacity: 0.02; }
+    78% { opacity: 0.06; }
+    90%, 100% { opacity: 0; visibility: hidden; }
+  }
+
+  /* ---- Responsive ------------------------------------------------------------------------------------- */
+  /* Small players: the expanded console stacks (deck.css), so there are no side bays to cut; the deck still
+     docks in the tray and the instruments stay folded away. Plate legends would be unreadable. */
+  @container media-root (width < 34rem) {
+    .media-skin .deck-bays,
+    .media-skin .deck-monitor-badge,
+    .media-skin .deck-topplate,
+    .media-skin .deck-monitor-lamp::before { display: none; }
+  }
+
+  /* The top rail is too thin for legible plate text below ~42rem: the lamp stays, the plate and badge go. */
+  @container media-root (width < 42rem) {
+    .media-skin .deck-topplate,
+    .media-skin .deck-monitor-badge { display: none; }
+  }
+
+  /* Fullscreen: picture edge to edge; the hardware details go with the bezel. */
+  .media-skin:fullscreen :is(.deck-bays, .deck-housing, .deck-roller, .deck-topplate, .deck-monitor-badge, .deck-monitor-lamp) { display: none; }
+  .media-skin:fullscreen .deck-monitor::before,
+  .media-skin:fullscreen .deck-monitor::after { display: none; }
+  .media-skin:fullscreen .deck-screen { box-shadow: none; border-radius: 0; }
+
+  /* Reduced motion: powering on is an immediate cut to the picture. */
+  @media (prefers-reduced-motion: reduce) {
+    .media-skin[data-powered] .deck-ignition {
+      animation: none;
+      visibility: hidden;
+    }
+    .media-skin[data-powered] .deck-screen::before,
+    .media-skin[data-powered] .deck-screen::after,
+    .media-skin[data-powered] .deck-ignition::before,
+    .media-skin[data-powered] .deck-ignition::after { animation: none; }
+    .media-skin .deck-monitor-lamp { transition: none; }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .media-skin .deck-screen { box-shadow: 0 0 0 1px #000; }
+  }
+  @media (forced-colors: active) {
+    .media-skin .deck-screen { box-shadow: 0 0 0 1px CanvasText; }
+    .media-skin .deck-bay { border: 1px solid CanvasText; }
+  }
+}

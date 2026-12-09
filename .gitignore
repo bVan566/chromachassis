@@ -1,0 +1,21 @@
+node_modules
+dist
+# Package build output (npm run build:lib / npm pack)
+lib
+*.tgz
+examples/*/package-lock.json
+*.local
+.DS_Store
+
+# Hosting CLIs keep their project links here.
+.vercel
+.netlify
+.wrangler
+test-results
+playwright-report
+probe.mjs
+.claude/
+
+# Standalone build (npm run build:standalone) and release output (npm run release)
+standalone/dist
+release

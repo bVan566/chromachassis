@@ -1,0 +1,73 @@
+{
+  "name": "chromachassis",
+  "version": "1.0.0-rc.1",
+  "description": "ChromaChassis: a transforming retro-futuristic hi-fi monitor skin for Video.js v10, with a CRT power-on, VU meters, a 5-band EQ and video-reactive lighting.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bVan566/chromachassis.git"
+  },
+  "homepage": "https://github.com/bVan566/chromachassis#readme",
+  "bugs": {
+    "url": "https://github.com/bVan566/chromachassis/issues"
+  },
+  "publishConfig": {
+    "tag": "next"
+  },
+  "author": "bVan!",
+  "keywords": [
+    "videojs",
+    "video.js",
+    "skin",
+    "video-player",
+    "web-components",
+    "hls"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "import": "./lib/chromachassis.js"
+    },
+    "./style.css": "./lib/chromachassis.css"
+  },
+  "types": "./lib/types/index.d.ts",
+  "files": [
+    "lib",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json",
+    "build:standalone": "vite build -c vite.standalone.config.ts",
+    "prepack": "npm run build:lib",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "release": "node scripts/make-release.mjs"
+  },
+  "peerDependencies": {
+    "@videojs/html": "10.3.0"
+  },
+  "devDependencies": {
+    "@base-ui/react": "^1.6.0",
+    "@heroicons/react": "^2.2.0",
+    "@playwright/test": "^1.65.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@videojs/hlsjs-video": "10.3.0",
+    "@videojs/html": "10.3.0",
+    "@videojs/mux-video": "10.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.4.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.4"
+  }
+}
